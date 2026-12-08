@@ -54,6 +54,45 @@ Output: `data/processed/reviews.csv` with columns `id, rating, label, title, tex
 
 The distribution is J-shaped, which is typical for Amazon: people mostly review when they love or hate a product.
 
+## Exploratory analysis
+
+Script: `src/explore_data.py`. Outputs are saved in `results/`.
+
+![Class distribution](results/class_distribution.png)
+
+### Review length (words) per class
+
+| Label | Mean | Median | Min | Max |
+|---|---|---|---|---|
+| negative | 35.1 | 25 | 2 | 556 |
+| neutral | 44.1 | 29 | 3 | 721 |
+| positive | 37.2 | 23 | 1 | 1,247 |
+
+- **Neutral reviews are the longest.** 3★ reviewers tend to explain both sides ("good X, but bad Y"), and that mixed content is what makes neutral hard to classify.
+- **Negative reviews are not longer than positive ones** (median 25 vs. 23 words). The common assumption that unhappy customers write more does not hold in this sample.
+- The mean is clearly above the median in every class: a few very long reviews pull the average up, while a typical review is short (~25 words).
+- The transformer reads at most 512 tokens (~350–400 words), so the few very long reviews will be truncated. With a median of ~25 words, this affects only a small number of reviews.
+
+### Text quality
+
+| Check | Count | Share |
+|---|---|---|
+| Reviews containing HTML (`<br />`) | 1,046 | 7.0% |
+| Very short reviews (≤ 3 words) | 215 | 1.4% |
+
+- HTML appears in 7% of reviews, so it is removed during preprocessing (otherwise "br" becomes a meaningless TF-IDF feature).
+- Very short reviews are mostly positive (184 positive, 25 negative, 6 neutral), e.g. "Owner. Very good". They give a model very little to work with.
+
+### Observations from example reviews
+
+- **Neutral reviews often read like complaints.** Examples: "I ended up with a chemical burn…" (3★), "Decorations popped off… on the first wear" (3★). The star rating and the text disagree, so many neutral → negative errors are expected.
+- **Slang:** "once you get it right it's bomb", where "bomb" means great.
+- **Mixed sentiment:** a 1★ review that also contains praise ("Great idea…").
+- **Negation without strong sentiment words:** "Does not smell like the old Jean Nate."
+- **Small formatting artifact:** titles ending in "?" or "!" get an extra ". " when combined with the text (e.g. "past shelf life?. Arrived…"). It is tidied during preprocessing.
+
+These observations are hypotheses to check in the error analysis.
+
 ## Preprocessing
 
 ## Train/test split
@@ -101,6 +140,9 @@ curl -L -o data/raw/All_Beauty.jsonl \
 
 # 3. Prepare the dataset
 python src/prepare_data.py
+
+# 4. Explore the data (charts and tables go to results/)
+python src/explore_data.py
 ```
 
 ## Project structure
@@ -111,8 +153,12 @@ review-sentiment/
 │   ├── raw/            # original Amazon file (git-ignored)
 │   └── processed/      # reviews.csv (and later split.csv)
 ├── src/
-│   └── prepare_data.py # Step 1: load, label, deduplicate, sample
-├── results/            # metrics, charts, error analysis
+│   ├── prepare_data.py # Step 1: load, label, deduplicate, sample
+│   └── explore_data.py # Step 2: class distribution, lengths, text quality
+├── results/            # charts, tables, metrics, error analysis
+│   ├── class_distribution.csv
+│   ├── class_distribution.png
+│   └── length_by_class.csv
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md
