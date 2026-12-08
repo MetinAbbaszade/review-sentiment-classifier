@@ -5,26 +5,25 @@ Trains the SAME baseline twice - identical data, identical settings (same C) -
 with ONE difference: class_weight="balanced" vs. no class weighting.
 Then compares per-class precision / recall / F1 on validation and test.
 
-Output: results/imbalance_comparison.csv
+Output: results/analysis/imbalance_comparison.csv
 """
 
 import json
-from pathlib import Path
 
 import pandas as pd
 from sklearn.metrics import accuracy_score, f1_score, precision_recall_fscore_support
 
-from data_utils import LABEL_ORDER, load_split
-from train_baseline import build_pipeline
-
-RESULTS = Path("results")
+from src.data.loader import LABEL_ORDER, load_split
+from src.models.baseline import build_pipeline
+from src.paths import BASELINE_INFO, rel
+from src.paths import RESULTS_ANALYSIS as RESULTS
 
 
 def main() -> None:
     train = load_split("train")
     splits = {"validation": load_split("validation"), "test": load_split("test")}
 
-    best_C = json.loads((RESULTS / "baseline_info.json").read_text())["best_C"]
+    best_C = json.loads(BASELINE_INFO.read_text())["best_C"]
     print(f"C = {best_C}")
 
     rows = []
@@ -51,6 +50,7 @@ def main() -> None:
             })
 
     result = pd.DataFrame(rows).round(3)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     result.to_csv(RESULTS / "imbalance_comparison.csv", index=False)
 
     for split_name in splits:
@@ -64,7 +64,7 @@ def main() -> None:
         print(table.to_string())
         print(f"(true counts: {', '.join(f'{c} {n}' for c, n in true_counts.items())})")
 
-    print(f"\nSaved: {RESULTS / 'imbalance_comparison.csv'}")
+    print(f"\nSaved: {rel(RESULTS / 'imbalance_comparison.csv')}")
 
 
 if __name__ == "__main__":

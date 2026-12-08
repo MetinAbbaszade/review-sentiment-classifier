@@ -2,30 +2,30 @@
 Explore the prepared reviews before building any model.
 
 Input : data/processed/reviews.csv 
-Output: results/class_distribution.csv
-        results/class_distribution.png
-        results/length_by_class.csv
+Output: results/data/class_distribution.csv
+        results/data/class_distribution.png
+        results/data/length_by_class.csv
 """
-
-from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")  # save charts to files without opening a window
 import matplotlib.pyplot as plt
 import pandas as pd
 
-IN_FILE = Path("data/processed/reviews.csv")
-RESULTS = Path("results")
-LABEL_ORDER = ["negative", "neutral", "positive"]
+from src.data.loader import LABEL_ORDER
+from src.paths import REVIEWS_FILE as IN_FILE
+from src.paths import RESULTS_DATA as RESULTS
+from src.paths import rel
+
 SEED = 42
 
 
 def main() -> None:
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
 
     # Load the prepared reviews and confirm the size (expected: 15,000 rows, 6 columns)
     df = pd.read_csv(IN_FILE)
-    print(f"Loaded {IN_FILE}: {df.shape[0]:,} rows, {df.shape[1]} columns")
+    print(f"Loaded {rel(IN_FILE)}: {df.shape[0]:,} rows, {df.shape[1]} columns")
 
     # Some titles/texts were empty strings. A CSV can't tell "" apart from
     # "nothing", so pandas reads them back as NaN (missing). Turn them back into "".
@@ -57,7 +57,7 @@ def main() -> None:
     ax.set_ylim(0, dist["count"].max() * 1.2)
     fig.tight_layout()
     fig.savefig(RESULTS / "class_distribution.png", dpi=150)
-    print(f"Saved chart -> {RESULTS / 'class_distribution.png'}")
+    print(f"Saved chart -> {rel(RESULTS / 'class_distribution.png')}")
 
 
     # ─── Review length per class ───────────────────────────────────────

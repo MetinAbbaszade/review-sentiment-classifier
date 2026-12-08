@@ -18,12 +18,12 @@ What we deliberately do NOT do (and why):
 
 import html
 import re
-from pathlib import Path
 
 import pandas as pd
 
-IN_FILE = Path("data/processed/reviews.csv")
-OUT_FILE = Path("data/processed/reviews_clean.csv")
+from src.paths import CLEAN_FILE as OUT_FILE
+from src.paths import REVIEWS_FILE as IN_FILE
+from src.paths import rel
 
 # Pre-compiled patterns (compile once, use 15,000 times)
 HTML_TAG = re.compile(r"<[^>]+>")                 # <br />, <b>, </p>, ...
@@ -105,7 +105,7 @@ def main() -> None:
 
     df = df[["id", "rating", "label", "review", "text_tfidf", "text_transformer"]]
     df.to_csv(OUT_FILE, index=False)
-    print(f"\nSaved {len(df):,} reviews -> {OUT_FILE}")
+    print(f"\nSaved {len(df):,} reviews -> {rel(OUT_FILE)}")
 
 
 if __name__ == "__main__":

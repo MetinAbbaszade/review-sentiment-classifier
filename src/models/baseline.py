@@ -1,18 +1,17 @@
 """
 Classical baseline = TF-IDF + Logistic Regression.
 
-Input : train + validation splits (via data_utils.load_split), column text_tfidf
-Output: models/baseline.joblib            trained pipeline (TF-IDF + classifier)
-        results/baseline_tuning.csv       validation scores for every C tried
-        results/baseline_top_features.csv strongest words/bigrams per class
-        results/baseline_info.json        settings, training time, speed, size
+Input : train + validation splits (via src.data.loader.load_split), column text_tfidf
+Output: models/baseline.joblib             trained pipeline (TF-IDF + classifier)
+        results/baseline/tuning.csv        validation scores for every C tried
+        results/baseline/top_features.csv  strongest words/bigrams per class
+        results/baseline/info.json         settings, training time, speed, size
 
 The TEST split is NOT used here.
 """
 
 import json
 import time
-from pathlib import Path
 
 import joblib
 import numpy as np
@@ -22,10 +21,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, f1_score
 from sklearn.pipeline import Pipeline
 
-from data_utils import LABEL_ORDER, load_split
-
-MODEL_FILE = Path("models/baseline.joblib")
-RESULTS = Path("results")
+from src.data.loader import LABEL_ORDER, load_split
+from src.paths import BASELINE_INFO, MODEL_FILE, rel
+from src.paths import RESULTS_BASELINE as RESULTS
 SEED = 42
 C_VALUES = [0.1, 0.3, 1.0, 3.0, 10.0]   # regularisation strength to try (small C = simpler model)
 
@@ -71,8 +69,8 @@ def main() -> None:
               f"(neg {row['f1_negative']:.3f} | neu {row['f1_neutral']:.3f} | pos {row['f1_positive']:.3f})")
 
     tuning = pd.DataFrame(rows).round(4)
-    RESULTS.mkdir(exist_ok=True)
-    tuning.to_csv(RESULTS / "baseline_tuning.csv", index=False)
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    tuning.to_csv(RESULTS / "tuning.csv", index=False)
     best_C = float(tuning.loc[tuning["macro_f1"].idxmax(), "C"])
     print(f"\nBest C = {best_C}")
 
@@ -91,7 +89,7 @@ def main() -> None:
     print(classification_report(val["label"], val_pred, labels=LABEL_ORDER, digits=3))
 
     # ─── 4. Save the model and measure its size ───────────────────────────
-    MODEL_FILE.parent.mkdir(exist_ok=True)
+    MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, MODEL_FILE)
     size_mb = MODEL_FILE.stat().st_size / 1024 / 1024
 
@@ -106,13 +104,13 @@ def main() -> None:
         "model_size_mb": round(size_mb, 2),
         "device": "CPU",
     }
-    (RESULTS / "baseline_info.json").write_text(json.dumps(info, indent=2))
+    BASELINE_INFO.write_text(json.dumps(info, indent=2))
 
     print("=== Cost ===")
     print(f"Vocabulary (features): {vocab_size:,}")
     print(f"Training time:         {train_seconds:.2f} s")
     print(f"Prediction speed:      {ms_per_review:.4f} ms per review (CPU, batch)")
-    print(f"Model size:            {size_mb:.2f} MB -> {MODEL_FILE}")
+    print(f"Model size:            {size_mb:.2f} MB -> {rel(MODEL_FILE)}")
 
     # ─── Explainability: which words push towards each class? ──────────
     # Logistic Regression learns one weight per word per class.
@@ -127,10 +125,10 @@ def main() -> None:
         print(f"{label:<9}: {', '.join(words)}")
         for rank, (w, c) in enumerate(zip(words, clf.coef_[i][top]), start=1):
             top_rows.append({"class": label, "rank": rank, "feature": w, "weight": round(float(c), 3)})
-    pd.DataFrame(top_rows).to_csv(RESULTS / "baseline_top_features.csv", index=False)
+    pd.DataFrame(top_rows).to_csv(RESULTS / "top_features.csv", index=False)
 
-    print(f"\nSaved: {MODEL_FILE}, results/baseline_tuning.csv, "
-          f"results/baseline_top_features.csv, results/baseline_info.json")
+    print(f"\nSaved: {rel(MODEL_FILE)}, results/baseline/tuning.csv, "
+          f"results/baseline/top_features.csv, results/baseline/info.json")
 
 
 if __name__ == "__main__":

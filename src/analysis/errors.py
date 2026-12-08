@@ -1,9 +1,9 @@
 """
 Error analysis - find WHERE and WHY the models fail.
 
-Input : results/test_predictions_both.csv
-Output: results/error_tags.csv        error rate of each model on reviews with a certain property
-        results/error_candidates.csv  misclassified reviews to read, grouped by type
+Input : results/evaluation/test_predictions_both.csv
+Output: results/analysis/error_tags.csv        error rate of each model on reviews with a certain property
+        results/analysis/error_candidates.csv  misclassified reviews to read, grouped by type
 
 Two parts:
   1. Numbers: tag every review with simple properties (negation, "but", very short, ...)
@@ -14,11 +14,12 @@ Two parts:
 """
 
 import re
-from pathlib import Path
 
 import pandas as pd
 
-RESULTS = Path("results")
+from src.paths import RESULTS_ANALYSIS as RESULTS
+from src.paths import TEST_PREDICTIONS_BOTH
+
 SEED = 42
 N_PER_GROUP = 6
 
@@ -48,7 +49,8 @@ def tag_reviews(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    df = pd.read_csv(RESULTS / "test_predictions_both.csv")
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    df = pd.read_csv(TEST_PREDICTIONS_BOTH)
     df["baseline_wrong"] = df["baseline_pred"] != df["label"]
     df["transformer_wrong"] = df["transformer_pred"] != df["label"]
     # how confident the transformer was in its own answer
@@ -100,7 +102,7 @@ def main() -> None:
                         "hypothesis": ""})
 
     pd.DataFrame(out).to_csv(RESULTS / "error_candidates.csv", index=False)
-    print(f"\n\nSaved: results/error_tags.csv, results/error_candidates.csv ({len(out)} reviews to read)")
+    print(f"\n\nSaved: results/analysis/error_tags.csv, results/analysis/error_candidates.csv ({len(out)} reviews to read)")
 
 
 if __name__ == "__main__":

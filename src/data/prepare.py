@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pandas as pd
 
-RAW_FILE = Path("data/raw/All_Beauty.jsonl")
-OUT_FILE = Path("data/processed/reviews.csv")
+from src.paths import RAW_FILE, rel
+from src.paths import REVIEWS_FILE as OUT_FILE
+
 SAMPLE_SIZE = 15_000
 SEED = 42
 
@@ -76,7 +77,7 @@ def main() -> None:
     OUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT_FILE, index=False)
 
-    print(f"Saved sample:              {len(df):>8,} -> {OUT_FILE}\n")
+    print(f"Saved sample:              {len(df):>8,} -> {rel(OUT_FILE)}\n")
     print("Stars:")
     print(df["rating"].value_counts().sort_index().to_string(), "\n")
     print("Labels:")

@@ -2,13 +2,13 @@
 Evaluate BOTH models on the SAME test set - the final, one-time comparison.
 
 Input : models/baseline.joblib
-        results/transformer_predictions_test.csv
-        results/baseline_info.json, results/transformer_info.json
-        test split (via data_utils.load_split)
-Output: results/metrics_per_class.csv      precision / recall / F1 per class, per model
-        results/comparison.csv             headline table: quality + cost
-        results/confusion_matrices.png     where each model makes its mistakes
-        results/test_predictions_both.csv  every test review with both predictions
+        results/transformer/predictions_test.csv
+        results/baseline/info.json, results/transformer/info.json
+        test split (via src.data.loader.load_split)
+Output: results/evaluation/metrics_per_class.csv      precision / recall / F1 per class, per model
+        results/evaluation/comparison.csv             headline table: quality + cost
+        results/evaluation/confusion_matrices.png     where each model makes its mistakes
+        results/evaluation/test_predictions_both.csv  every test review with both predictions
 
 Anti-cheat: the script checks that the transformer's predictions cover EXACTLY the same
 test ids as the split file before computing any score.
@@ -16,7 +16,6 @@ test ids as the split file before computing any score.
 
 import json
 import time
-from pathlib import Path
 
 import joblib
 import matplotlib
@@ -26,10 +25,10 @@ import pandas as pd
 from sklearn.metrics import (ConfusionMatrixDisplay, accuracy_score, confusion_matrix,
                              f1_score, precision_recall_fscore_support)
 
-from data_utils import LABEL_ORDER, load_split
-
-RESULTS = Path("results")
-MODEL_FILE = Path("models/baseline.joblib")
+from src.data.loader import LABEL_ORDER, load_split
+from src.paths import (BASELINE_INFO, MODEL_FILE, TEST_PREDICTIONS_BOTH, TRANSFORMER_INFO,
+                       TRANSFORMER_PRED_TEST)
+from src.paths import RESULTS_EVAL as RESULTS
 
 
 def per_class_metrics(model_name: str, y_true, y_pred) -> pd.DataFrame:
@@ -40,6 +39,7 @@ def per_class_metrics(model_name: str, y_true, y_pred) -> pd.DataFrame:
 
 
 def main() -> None:
+    RESULTS.mkdir(parents=True, exist_ok=True)
     test = load_split("test")
     print(f"Test set: {len(test):,} reviews")
 
@@ -58,7 +58,7 @@ def main() -> None:
     baseline_ms_single = (time.perf_counter() - t0) / len(sample) * 1000
 
     # ─── Transformer: read the saved test predictions ──────────────────
-    tr = pd.read_csv(RESULTS / "transformer_predictions_test.csv")
+    tr = pd.read_csv(TRANSFORMER_PRED_TEST)
 
     # Anti-cheat check: exactly the same test reviews, nothing more, nothing less
     assert set(tr["id"]) == set(test["id"]) and len(tr) == len(test), \
@@ -89,8 +89,8 @@ def main() -> None:
         print(per_class[per_class["model"] == name].drop(columns="model").to_string(index=False))
 
     # ─── Headline comparison: quality + cost ───────────────────────────
-    b_info = json.loads((RESULTS / "baseline_info.json").read_text())
-    t_info = json.loads((RESULTS / "transformer_info.json").read_text())
+    b_info = json.loads(BASELINE_INFO.read_text())
+    t_info = json.loads(TRANSFORMER_INFO.read_text())
 
     rows = []
     for name, col in models.items():
@@ -147,9 +147,9 @@ def main() -> None:
     cols = ["id", "rating", "label", "baseline_pred", "transformer_pred", "transformer_stars",
             *[f"baseline_p_{c}" for c in LABEL_ORDER],
             "transformer_p_negative", "transformer_p_neutral", "transformer_p_positive", "review"]
-    test[cols].to_csv(RESULTS / "test_predictions_both.csv", index=False)
+    test[cols].to_csv(TEST_PREDICTIONS_BOTH, index=False)
 
-    print("\nSaved: results/metrics_per_class.csv, comparison.csv, confusion_matrices.png, "
+    print("\nSaved: results/evaluation/metrics_per_class.csv, comparison.csv, confusion_matrices.png, "
           "test_predictions_both.csv")
 
 

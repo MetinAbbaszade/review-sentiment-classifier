@@ -3,11 +3,11 @@ Create ONE fixed train / validation / test split and save it to a file.
 
 Input : data/processed/reviews_clean.csv
 Output: data/processed/split.csv           (id, split)   <- committed to git
-        results/split_summary.csv          (class counts + shares per split)
+        results/data/split_summary.csv        (class counts + shares per split)
 
 Anti-cheat rule: both models must be trained/evaluated on the exact same split.
 So the split is made ONCE here and saved. The baseline and the transformer never
-split the data themselves - they only read split.csv (through data_utils.load_split).
+split the data themselves - they only read split.csv (through src.data.loader.load_split).
 
   train      70%  -> the baseline learns from it
   validation 15%  -> used to choose settings (e.g. regularisation strength)
@@ -15,15 +15,15 @@ split the data themselves - they only read split.csv (through data_utils.load_sp
 """
 
 import hashlib
-from pathlib import Path
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-IN_FILE = Path("data/processed/reviews_clean.csv")
-SPLIT_FILE = Path("data/processed/split.csv")
-SUMMARY_FILE = Path("results/split_summary.csv")
-LABEL_ORDER = ["negative", "neutral", "positive"]
+from src.data.loader import LABEL_ORDER
+from src.paths import CLEAN_FILE as IN_FILE
+from src.paths import RESULTS_DATA, SPLIT_FILE, rel
+
+SUMMARY_FILE = RESULTS_DATA / "split_summary.csv"
 SPLIT_ORDER = ["train", "validation", "test"]
 SEED = 42
 
@@ -62,7 +62,7 @@ def main() -> None:
     # Fingerprint of the split file: if anything changes, this changes.
     # Put it in the README as proof that both models used this exact file.
     md5 = hashlib.md5(SPLIT_FILE.read_bytes()).hexdigest()
-    print(f"Saved {SPLIT_FILE}  (md5: {md5})")
+    print(f"Saved {rel(SPLIT_FILE)}  (md5: {md5})")
 
     # ─── Summary: sizes and class shares per split ─────────────────────────
     merged = df.merge(split, on="id")
@@ -77,9 +77,9 @@ def main() -> None:
     print("\n=== Split summary ===")
     print(summary.to_string())
 
-    SUMMARY_FILE.parent.mkdir(exist_ok=True)
+    SUMMARY_FILE.parent.mkdir(parents=True, exist_ok=True)
     summary.to_csv(SUMMARY_FILE)
-    print(f"\nSaved {SUMMARY_FILE}")
+    print(f"\nSaved {rel(SUMMARY_FILE)}")
 
 
 if __name__ == "__main__":

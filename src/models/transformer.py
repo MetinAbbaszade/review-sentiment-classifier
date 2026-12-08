@@ -3,11 +3,11 @@ Pretrained transformer - NO fine-tuning.
 
 Model : nlptown/bert-base-multilingual-uncased-sentiment
         (BERT fine-tuned by NLP Town on product reviews in 6 languages; predicts 1-5 stars)
-Input : validation + test splits (via data_utils.load_split), column text_transformer
-Output: results/transformer_predictions_validation.csv
-        results/transformer_predictions_test.csv
-        results/transformer_mapping.csv            (validation scores of the two star->class mappings)
-        results/transformer_info.json              (model, device, truncation, speed, size)
+Input : validation + test splits (via src.data.loader.load_split), column text_transformer
+Output: results/transformer/predictions_validation.csv
+        results/transformer/predictions_test.csv
+        results/transformer/mapping.csv     (validation scores of the two star->class mappings)
+        results/transformer/info.json       (model, device, truncation, speed, size)
 
 The model is used as-is: it never sees our training data. The train split is not needed.
 Its 1-5 star output is mapped to 3 classes with the same rule as our labels.
@@ -16,7 +16,6 @@ Its 1-5 star output is mapped to 3 classes with the same rule as our labels.
 import json
 import os
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -24,10 +23,11 @@ import torch
 from sklearn.metrics import classification_report, f1_score
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-from data_utils import LABEL_ORDER, load_split
+from src.data.loader import LABEL_ORDER, load_split
+from src.paths import RESULTS_TRANSFORMER as RESULTS
+from src.paths import TRANSFORMER_INFO, TRANSFORMER_PRED_TEST
 
 MODEL_NAME = os.environ.get("MODEL_NAME", "nlptown/bert-base-multilingual-uncased-sentiment")
-RESULTS = Path("results")
 MAX_LENGTH = 512      # BERT's limit: longer reviews are truncated (cut off at the end)
 BATCH_SIZE = 32
 
@@ -94,7 +94,7 @@ def star_probs_to_classes(star_probs: np.ndarray) -> pd.DataFrame:
 
 
 def main() -> None:
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     device = pick_device()
     print(f"Device: {device}")
 
@@ -142,7 +142,7 @@ def main() -> None:
               f"(neg {f1s[0]:.3f} | neu {f1s[1]:.3f} | pos {f1s[2]:.3f})")
 
     mapping = pd.DataFrame(mapping_rows)
-    mapping.to_csv(RESULTS / "transformer_mapping.csv", index=False)
+    mapping.to_csv(RESULTS / "mapping.csv", index=False)
     best_method = "pred_" + mapping.loc[mapping["macro_f1"].idxmax(), "mapping"]
 
     print(f"Chosen mapping: {best_method}")
@@ -152,14 +152,14 @@ def main() -> None:
     print(classification_report(val_out["label"], val_out["pred"], labels=LABEL_ORDER, digits=3, zero_division=0))
     exact_star = (val_out["pred_stars"] == val_out["rating"]).mean()
     print(f"Exact star match (1-5): {exact_star * 100:.1f}%")
-    val_out.to_csv(RESULTS / "transformer_predictions_validation.csv", index=False)
+    val_out.to_csv(RESULTS / "predictions_validation.csv", index=False)
 
     # ─── Test: predict and SAVE only ─────────────
     test_probs = predict_star_probs(test["text_transformer"].tolist(), tokenizer, model, device)
     test_out = pd.concat([test[["id", "label", "rating"]], star_probs_to_classes(test_probs)], axis=1)
     test_out["pred"] = test_out[best_method]
-    test_out.to_csv(RESULTS / "transformer_predictions_test.csv", index=False)
-    print(f"\nTest predictions saved -> results/transformer_predictions_test.csv")
+    test_out.to_csv(TRANSFORMER_PRED_TEST, index=False)
+    print(f"\nTest predictions saved -> results/transformer/predictions_test.csv")
 
     # ─── Speed for ONE review at a time (real-time use case) ───────────
     sample = val["text_transformer"].head(100).tolist()
@@ -182,14 +182,14 @@ def main() -> None:
         "ms_per_review_single": round(ms_per_review_single, 3),
         "batch_size": BATCH_SIZE,
     }
-    (RESULTS / "transformer_info.json").write_text(json.dumps(info, indent=2))
+    TRANSFORMER_INFO.write_text(json.dumps(info, indent=2))
 
     print("\n=== Cost ===")
     print(f"Parameters:            {n_params / 1e6:.0f} M  (~{size_mb:.0f} MB)")
     print(f"Speed, batches of {BATCH_SIZE}:  {ms_per_review_batch:.2f} ms per review ({device})")
     print(f"Speed, one at a time:  {ms_per_review_single:.2f} ms per review ({device})")
-    print("\nSaved: results/transformer_predictions_validation.csv, transformer_predictions_test.csv, "
-          "transformer_mapping.csv, transformer_info.json")
+    print("\nSaved: results/transformer/predictions_validation.csv, predictions_test.csv, "
+          "mapping.csv, info.json")
 
 
 if __name__ == "__main__":

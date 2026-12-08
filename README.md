@@ -5,6 +5,38 @@ Compares a classical **TF-IDF + Logistic Regression** baseline with a **pretrain
 on an identical train/test split, evaluated with per-class precision, recall and F1,
 class-imbalance handling and error analysis.
 
+## Summary
+
+| Model | Macro F1 (test) | F1 neg / neu / pos | Speed (one review) | Size |
+|---|---|---|---|---|
+| Lazy (always positive) | 0.277 | 0.000 / 0.000 / 0.831 | – | – |
+| TF-IDF + Logistic Regression | 0.678 | 0.784 / 0.326 / 0.925 | **0.19 ms** (CPU) | **1.8 MB** |
+| Transformer `nlptown/bert-base-multilingual-uncased-sentiment` (pretrained, **not fine-tuned**) | **0.763** | **0.871 / 0.463 / 0.956** | 11.9 ms (Apple M4 GPU) | 638 MB |
+
+- **Data:** 15,000 Amazon Beauty reviews (Amazon Reviews 2023), 1–2★ / 3★ / 4–5★ → negative / neutral / positive. Imbalanced: 71% positive, 21% negative, 8% neutral.
+- **Fair comparison:** both models are evaluated on the same saved, stratified test split (`data/processed/split.csv`, md5 `1161105daee7d91717b83462e0fd4b0c`).
+- **Label leakage found and removed:** 9.1% of reviews had Amazon's auto-generated titles ("Five Stars"), which revealed the label.
+- **Imbalance handling:** class weighting raises the baseline's neutral recall from 0.13 to 0.34 (macro F1 0.636 → 0.678), while accuracy drops, showing why accuracy alone misleads.
+- **Systematic weakness:** mixed and lukewarm (mostly neutral) reviews. Contrast words ("but", "however") double the error rate of both models, and part of the neutral error is label noise (3★ ratings that contradict the text).
+- **Verdict:** the transformer for real-time support triage (it misses ~36 vs. ~90 of 467 unhappy customers, at a speed that is still fast enough). The baseline when volume is huge, there is no GPU, or explainability is required.
+
+## Contents
+
+[Dataset](#dataset) · [Exploratory analysis](#exploratory-analysis) · [Preprocessing](#preprocessing) · [Train/test split](#traintest-split) · [Models](#models) · [Results](#results) · [Class imbalance](#class-imbalance) · [Error analysis](#error-analysis) · [Deployment verdict](#deployment-verdict) · [How to reproduce](#how-to-reproduce) · [Project structure](#project-structure)
+
+### Requirements checklist
+
+| Must-have | Where |
+|---|---|
+| Real dataset, ≥ 1,000 labelled examples | [Dataset](#dataset): 15,000 Amazon reviews |
+| Classical baseline (TF-IDF + classifier) | [Classical baseline](#classical-baseline) |
+| Transformer on the identical split (pretrained, stated explicitly) | [Transformer](#transformer) |
+| Per-class precision / recall / F1 for both models | [Results](#results) |
+| Imbalance measured + mitigation applied | [Class imbalance](#class-imbalance) |
+| ≥ 5 misclassified examples with hypotheses | [Error analysis](#error-analysis): 8 examples |
+| Model comparison verdict for a stated use case | [Deployment verdict](#deployment-verdict) |
+| Identical splits (anti-cheat) | [Train/test split](#traintest-split): saved `split.csv` + id check in `evaluate.py` |
+
 ---
 
 ## Dataset
@@ -27,7 +59,7 @@ The dataset has star ratings, not sentiment labels, so labels are derived from t
 | 3 ★ | neutral |
 | 4–5 ★ | positive |
 
-### Preparation steps (`src/prepare_data.py`)
+### Preparation steps (`src/data/prepare.py`)
 
 1. Read the raw JSON Lines file and keep only `rating`, `title` and `text`.
 2. Strip leading/trailing whitespace from title and text.
@@ -56,9 +88,9 @@ The distribution is J-shaped, which is typical for Amazon: people mostly review 
 
 ## Exploratory analysis
 
-Script: `src/explore_data.py`. Outputs are saved in `results/`.
+Script: `src/data/explore.py`. Outputs are saved in `results/data/`.
 
-![Class distribution](results/class_distribution.png)
+![Class distribution](results/data/class_distribution.png)
 
 ### Review length (words) per class
 
@@ -95,7 +127,7 @@ These observations are hypotheses to check in the error analysis.
 
 ## Preprocessing
 
-Script: `src/preprocess.py`. Output: `data/processed/reviews_clean.csv` with columns
+Script: `src/data/preprocess.py`. Output: `data/processed/reviews_clean.csv` with columns
 `id, rating, label, review, text_tfidf, text_transformer`.
 
 The two models read text in different ways, so each gets its own cleaned version. The original `review` is kept unchanged for error analysis.
@@ -142,9 +174,9 @@ The two models read text in different ways, so each gets its own cleaned version
 
 ## Train/test split
 
-Script: `src/make_split.py`. Output: `data/processed/split.csv` (`id, split`), committed to the repo.
+Script: `src/data/split.py`. Output: `data/processed/split.csv` (`id, split`), committed to the repo.
 
-The split is created **once** and saved. Neither model splits the data itself: both load their data only through `load_split()` in `src/data_utils.py`, which joins `reviews_clean.csv` with `split.csv` on `id`. This guarantees that the baseline and the transformer are evaluated on exactly the same test reviews.
+The split is created **once** and saved. Neither model splits the data itself: both load their data only through `load_split()` in `src/data/loader.py`, which joins `reviews_clean.csv` with `split.csv` on `id`. This guarantees that the baseline and the transformer are evaluated on exactly the same test reviews.
 
 | Split | Share | Used for |
 |---|---|---|
@@ -171,7 +203,7 @@ The transformer is used pretrained (no training), so it is only run on the test 
 
 ### Classical baseline
 
-Script: `src/train_baseline.py`. Model file: `models/baseline.joblib` (git-ignored, rebuilt by the script).
+Script: `src/models/baseline.py`. Model file: `models/baseline.joblib` (git-ignored, rebuilt by the script).
 
 A scikit-learn `Pipeline`: **TF-IDF → Logistic Regression**, trained on `text_tfidf` of the train split.
 
@@ -231,7 +263,7 @@ Accuracy 83.7% (lazy baseline: 71.0%). Neutral is clearly the weakest class.
 
 ### Transformer
 
-Script: `src/run_transformer.py`.
+Script: `src/models/transformer.py`.
 
 | | |
 |---|---|
@@ -279,11 +311,11 @@ Accuracy 88.1%. **Exact star match** (predicted 1–5 star = real star): **69.5%
 
 Batching was *slower* per review than one-at-a-time here. Every review in a batch is padded to the longest review in that batch, so a single long review makes the GPU compute a lot of padding for all 32. The one-at-a-time timing also used only the first 100 validation reviews. Sorting reviews by length before batching would reduce the wasted padding.
 
-Test predictions are saved to `results/transformer_predictions_test.csv` and evaluated together with the baseline in the Results section.
+Test predictions are saved to `results/transformer/predictions_test.csv` and evaluated together with the baseline in the Results section.
 
 ## Results
 
-Script: `src/evaluate.py`. Both models are evaluated **once**, on the **same 2,250 test reviews**. The script checks that the transformer's saved predictions cover exactly the test ids from `split.csv` before computing any score. A "lazy" model that always predicts the majority class is included as a reference.
+Script: `src/analysis/evaluate.py`. Both models are evaluated **once**, on the **same 2,250 test reviews**. The script checks that the transformer's saved predictions cover exactly the test ids from `split.csv` before computing any score. A "lazy" model that always predicts the majority class is included as a reference.
 
 ### Headline comparison (test set)
 
@@ -317,7 +349,7 @@ The transformer is ~350× larger and ~60× (one at a time) to ~1,200× (batch) s
 
 ### Confusion matrices (test set)
 
-![Confusion matrices](results/confusion_matrices.png)
+![Confusion matrices](results/evaluation/confusion_matrices.png)
 
 Rows = true class, columns = predicted class.
 
@@ -368,7 +400,7 @@ Consequences:
 
 **Mitigation:** the baseline uses `class_weight="balanced"` (weight = total ÷ (3 × class count): positive ≈ 0.47, negative ≈ 1.60, neutral ≈ 4.06), so a missed neutral costs about 8.6× more than a missed positive during training.
 
-**Does it help?** Script: `src/imbalance_check.py`. The same baseline (same data, same TF-IDF settings, same C = 3.0) is trained twice, with and without class weighting. Only that one setting differs. Output: `results/imbalance_comparison.csv`.
+**Does it help?** Script: `src/analysis/imbalance.py`. The same baseline (same data, same TF-IDF settings, same C = 3.0) is trained twice, with and without class weighting. Only that one setting differs. Output: `results/analysis/imbalance_comparison.csv`.
 
 | Test set | No weighting | `balanced` | Change |
 |---|---|---|---|
@@ -392,7 +424,7 @@ The validation split shows the same pattern (neutral recall 0.124 → 0.357, mac
 
 ## Error analysis
 
-Script: `src/error_analysis.py`. Outputs: `results/error_tags.csv` (error rates by review property) and `results/error_candidates.csv` (24 misclassified test reviews in 4 groups).
+Script: `src/analysis/errors.py`. Outputs: `results/analysis/error_tags.csv` (error rates by review property) and `results/analysis/error_candidates.csv` (24 misclassified test reviews in 4 groups).
 
 ### Error rate by review property (test set)
 
@@ -501,36 +533,39 @@ source .venv/bin/activate
 pip install -r requirements.txt               # exact versions: requirements-lock.txt
 
 # 2. Download the raw data (not included in the repo, ~hundreds of MB)
+mkdir -p data/raw
 curl -L -o data/raw/All_Beauty.jsonl \
   https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/review_categories/All_Beauty.jsonl
 
 # 3. Prepare the dataset
-python src/prepare_data.py
+python -m src.data.prepare
 
-# 4. Explore the data (charts and tables go to results/)
-python src/explore_data.py
+# 4. Explore the data (charts and tables go to results/data/)
+python -m src.data.explore
 
 # 5. Clean the text (one version per model)
-python src/preprocess.py
+python -m src.data.preprocess
 
 # 6. Create the fixed train/validation/test split
-python src/make_split.py
+python -m src.data.split
 
 # 7. Train the TF-IDF baseline
-python src/train_baseline.py
+python -m src.models.baseline
 
 # 8. Run the pretrained transformer (downloads the model once, ~670 MB)
-python src/run_transformer.py
+python -m src.models.transformer
 
 # 9. Evaluate both models on the test set
-python src/evaluate.py
+python -m src.analysis.evaluate
 
 # 10. Check the effect of class weighting
-python src/imbalance_check.py
+python -m src.analysis.imbalance
 
 # 11. Error analysis
-python src/error_analysis.py
+python -m src.analysis.errors
 ```
+
+Run the scripts as modules (`python -m ...`) from the project root, in this order. All file paths are defined once in `src/paths.py`. Re-running `src.data.split` must reproduce the same `split.csv` (md5 `1161105daee7d91717b83462e0fd4b0c`). Scores are deterministic (fixed seed 42); speed measurements depend on the hardware.
 
 ## Project structure
 
@@ -540,36 +575,27 @@ review-sentiment/
 │   ├── raw/            # original Amazon file (git-ignored)
 │   └── processed/      # reviews.csv, reviews_clean.csv, split.csv
 ├── src/
-│   ├── prepare_data.py # Step 1: load, label, deduplicate, sample
-│   ├── explore_data.py # Step 2: class distribution, lengths, text quality
-│   ├── preprocess.py   # Step 3: model-specific text cleaning
-│   ├── make_split.py   # Step 4: fixed, stratified train/validation/test split
-│   ├── data_utils.py   # load_split(): the only way models load data
-│   ├── train_baseline.py # Step 5: TF-IDF + Logistic Regression
-│   ├── run_transformer.py # Step 6: pretrained transformer predictions
-│   ├── evaluate.py     # Step 7: both models on the same test set
-│   ├── imbalance_check.py # Step 8: baseline with vs. without class weighting
-│   └── error_analysis.py # Step 9: error rates by property + examples
-├── models/             # trained models (git-ignored)
-├── results/            # charts, tables, metrics, error analysis
-│   ├── class_distribution.csv
-│   ├── class_distribution.png
-│   ├── length_by_class.csv
-│   ├── split_summary.csv
-│   ├── baseline_tuning.csv
-│   ├── baseline_top_features.csv
-│   ├── baseline_info.json
-│   ├── transformer_mapping.csv
-│   ├── transformer_predictions_validation.csv
-│   ├── transformer_predictions_test.csv
-│   ├── transformer_info.json
-│   ├── metrics_per_class.csv
-│   ├── comparison.csv
-│   ├── confusion_matrices.png
-│   ├── test_predictions_both.csv
-│   ├── imbalance_comparison.csv
-│   ├── error_tags.csv
-│   └── error_candidates.csv
+│   ├── paths.py           # every input/output path, in one place
+│   ├── data/
+│   │   ├── prepare.py     # Step 1: load, label, deduplicate, sample
+│   │   ├── explore.py     # Step 2: class distribution, lengths, text quality
+│   │   ├── preprocess.py  # Step 3: model-specific text cleaning
+│   │   ├── split.py       # Step 4: fixed, stratified train/validation/test split
+│   │   └── loader.py      # load_split(): the only way models load data
+│   ├── models/
+│   │   ├── baseline.py    # Step 5: TF-IDF + Logistic Regression
+│   │   └── transformer.py # Step 6: pretrained transformer predictions
+│   └── analysis/
+│       ├── evaluate.py    # Step 7: both models on the same test set
+│       ├── imbalance.py   # Step 8: baseline with vs. without class weighting
+│       └── errors.py      # Step 9: error rates by property + examples
+├── models/                # trained models (git-ignored)
+├── results/               # one folder per stage, mirroring src/
+│   ├── data/              # class_distribution.csv/.png, length_by_class.csv, split_summary.csv
+│   ├── baseline/          # tuning.csv, top_features.csv, info.json
+│   ├── transformer/       # mapping.csv, predictions_validation.csv, predictions_test.csv, info.json
+│   ├── evaluation/        # comparison.csv, metrics_per_class.csv, confusion_matrices.png, test_predictions_both.csv
+│   └── analysis/          # imbalance_comparison.csv, error_tags.csv, error_candidates.csv
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md

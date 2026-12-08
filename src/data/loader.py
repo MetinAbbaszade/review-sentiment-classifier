@@ -5,12 +5,10 @@ Both the baseline and the transformer load their data ONLY through load_split(),
 so they are guaranteed to see exactly the same reviews in each split.
 """
 
-from pathlib import Path
-
 import pandas as pd
 
-CLEAN_FILE = Path("data/processed/reviews_clean.csv")
-SPLIT_FILE = Path("data/processed/split.csv")
+from src.paths import CLEAN_FILE, SPLIT_FILE
+
 LABEL_ORDER = ["negative", "neutral", "positive"]
 
 
