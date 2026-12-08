@@ -1,0 +1,10 @@
+{
+  "model": "TF-IDF (1-2 grams) + LogisticRegression",
+  "best_C": 3.0,
+  "class_weight": "balanced",
+  "vocabulary_size": 40328,
+  "train_seconds": 0.7,
+  "ms_per_review": 0.0162,
+  "model_size_mb": 1.82,
+  "device": "CPU"
+}

@@ -1,0 +1,31 @@
+class,rank,feature,weight
+negative,1,not,6.371
+negative,2,not good,4.17
+negative,3,cheap,3.892
+negative,4,horrible,3.824
+negative,5,disappointed,3.796
+negative,6,not recommend,3.458
+negative,7,not worth,3.364
+negative,8,no,3.36
+negative,9,money,3.204
+negative,10,does not,3.049
+neutral,1,but,4.92
+neutral,2,ok,4.13
+neutral,3,however,3.877
+neutral,4,not,3.441
+neutral,5,soft great,2.933
+neutral,6,okay,2.837
+neutral,7,nice for,2.757
+neutral,8,color did,2.579
+neutral,9,eh do,2.573
+neutral,10,weird,2.552
+positive,1,great,8.038
+positive,2,love,6.5
+positive,3,perfect,4.902
+positive,4,best,4.102
+positive,5,amazing,3.647
+positive,6,my,3.167
+positive,7,easy,3.087
+positive,8,excellent,3.046
+positive,9,nice,3.021
+positive,10,beautiful,2.786

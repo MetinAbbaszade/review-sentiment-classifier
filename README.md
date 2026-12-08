@@ -105,6 +105,7 @@ The two models read text in different ways, so each gets its own cleaned version
 | Decode HTML entities (`&amp;` → `&`) | ✅ | ✅ | Web text encodes symbols |
 | Remove HTML tags (`<br />`) | ✅ | ✅ | Present in 7% of reviews, carries no sentiment. Replaced with a space so words don't merge. |
 | Remove URLs | ✅ | ✅ | No sentiment |
+| **Remove auto-generated star titles** ("Five Stars", "One Star", …) | ✅ | ✅ | **Label leakage**, see below |
 | Fix the title artifact (`life?. Arrived` → `life? Arrived`) | ✅ | ✅ | Side effect of combining title and text |
 | Collapse whitespace | ✅ | ✅ | Tidy |
 | Lowercase | ✅ | ❌ | For TF-IDF, "Great" and "great" should be one feature. The transformer uses case. |
@@ -117,10 +118,19 @@ The two models read text in different ways, so each gets its own cleaned version
 - **Punctuation removal for the transformer:** "!" and "?" carry sentiment.
 - **Stemming/lemmatisation:** little gain once bigrams are used, so the pipeline stays simpler.
 
+**Label leakage: auto-generated star titles.** The first baseline's strongest features were "one star", "two stars", "three stars" and "five stars". Amazon automatically titled reviews without a customer-written title with their rating, so for these reviews **the label was written in the text**. The model was partly reading the rating instead of learning sentiment, which would not work on real-world text (support tickets or social posts never say "Four Stars").
+
+- 1,372 reviews (9.1%) had such a title: Five Stars 840, Four Stars 187, One Star 145, Three Stars 118, Two Stars 80.
+- Only exact auto-titles are removed. These reviews keep their text; the original `review` column is unchanged.
+- No review became empty, so the set of reviews and the split are unchanged (same md5).
+- 68 model inputs still contain an "N star(s)" phrase. These are written by customers themselves (e.g. "I'd give it five stars") and are kept as genuine sentiment.
+- Effect on the baseline (validation): macro F1 0.691 → 0.673, neutral F1 0.391 → 0.331. The lower numbers are the honest ones.
+
 **Results:**
 
 | Check | Result |
 |---|---|
+| Auto-generated star titles removed | 1,372 (9.1%) |
 | Reviews with HTML | 1,046 → 0 |
 | Reviews with an "n't" negation expanded for TF-IDF | 3,340 (22%) |
 | Reviews empty after cleaning | 0 (all 15,000 kept) |
@@ -161,6 +171,64 @@ The transformer is used pretrained (no training), so it is only run on the test 
 
 ### Classical baseline
 
+Script: `src/train_baseline.py`. Model file: `models/baseline.joblib` (git-ignored, rebuilt by the script).
+
+A scikit-learn `Pipeline`: **TF-IDF → Logistic Regression**, trained on `text_tfidf` of the train split.
+
+| Component | Setting | Why |
+|---|---|---|
+| TF-IDF | `ngram_range=(1, 2)` | Words and word pairs, so phrases like "not good" become features |
+| | `min_df=2` | Ignore terms seen in only one review (typos, noise) |
+| | `max_df=0.95` | Ignore terms in almost every review |
+| | `sublinear_tf=True` | Dampen repeated words (1 + log count) |
+| Logistic Regression | `class_weight="balanced"` | Imbalance handling: errors on rare classes cost more |
+| | `C` tuned on validation | Regularisation strength |
+
+**Why Logistic Regression rather than Linear SVM:** both are allowed, but Logistic Regression outputs class probabilities, which are used for confidence in the error analysis and for a calibration check.
+
+**Tuning C** (validation split, selected by macro F1, the test split is not used):
+
+| C | macro F1 | F1 negative | F1 neutral | F1 positive |
+|---|---|---|---|---|
+| 0.1 | 0.661 | 0.742 | 0.351 | 0.892 |
+| 0.3 | 0.669 | 0.753 | 0.350 | 0.903 |
+| 1.0 | 0.661 | 0.746 | 0.322 | 0.915 |
+| **3.0** | **0.673** | 0.766 | 0.331 | 0.923 |
+| 10.0 | 0.664 | 0.766 | 0.299 | 0.926 |
+
+The differences are small (≤ 0.012 macro F1) and partly noise, given only 185 neutral validation reviews. Larger C improves positive and negative but hurts neutral.
+
+**Validation report (C = 3.0):**
+
+| Class | Precision | Recall | F1 | Support |
+|---|---|---|---|---|
+| negative | 0.755 | 0.777 | 0.766 | 467 |
+| neutral | 0.308 | 0.357 | 0.331 | 185 |
+| positive | 0.936 | 0.911 | 0.923 | 1,598 |
+| **macro avg** | 0.666 | 0.682 | **0.673** | 2,250 |
+
+Accuracy 83.7% (lazy baseline: 71.0%). Neutral is clearly the weakest class.
+
+**Cost:**
+
+| Metric | Value |
+|---|---|
+| Vocabulary (features) | 40,328 |
+| Training time | 0.70 s |
+| Prediction speed | 0.016 ms per review (CPU, batch) |
+| Model size | 1.82 MB |
+
+**Strongest features per class** (largest Logistic Regression weights):
+
+| Class | Top features |
+|---|---|
+| negative | not, not good, cheap, horrible, disappointed, not recommend, not worth, no, money, does not |
+| neutral | but, ok, however, not, soft great, okay, nice for, color did, eh do, weird |
+| positive | great, love, perfect, best, amazing, my, easy, excellent, nice, beautiful |
+
+- Negation features ("not good", "not recommend", "not worth", "does not") confirm that expanding contractions in preprocessing works.
+- Neutral is driven by contrast words ("but", "however") and lukewarm words ("ok", "okay", "eh"), matching the mixed nature of 3★ reviews. It also has noisy features ("soft great", "color did") learned from few examples: neutral has no strong vocabulary of its own.
+
 ### Transformer
 
 ## Results
@@ -179,6 +247,8 @@ Consequences:
 
 - A model that always predicts "positive" would already reach **71% accuracy**, so accuracy alone is misleading. Models are compared with **per-class precision/recall/F1 and macro F1**.
 - **Neutral is the minority class** (8.2%) and is expected to be the hardest to predict.
+
+**Mitigation:** the baseline uses `class_weight="balanced"` (weight = total ÷ (3 × class count): positive ≈ 0.47, negative ≈ 1.60, neutral ≈ 4.06), so a missed neutral costs about 8.6× more than a missed positive during training.
 
 ## Error analysis
 
@@ -209,6 +279,9 @@ python src/preprocess.py
 
 # 6. Create the fixed train/validation/test split
 python src/make_split.py
+
+# 7. Train the TF-IDF baseline
+python src/train_baseline.py
 ```
 
 ## Project structure
@@ -223,12 +296,17 @@ review-sentiment/
 │   ├── explore_data.py # Step 2: class distribution, lengths, text quality
 │   ├── preprocess.py   # Step 3: model-specific text cleaning
 │   ├── make_split.py   # Step 4: fixed, stratified train/validation/test split
-│   └── data_utils.py   # load_split(): the only way models load data
+│   ├── data_utils.py   # load_split(): the only way models load data
+│   └── train_baseline.py # Step 5: TF-IDF + Logistic Regression
+├── models/             # trained models (git-ignored)
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
 │   ├── class_distribution.png
 │   ├── length_by_class.csv
-│   └── split_summary.csv
+│   ├── split_summary.csv
+│   ├── baseline_tuning.csv
+│   ├── baseline_top_features.csv
+│   └── baseline_info.json
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md

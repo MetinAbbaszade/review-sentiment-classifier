@@ -30,6 +30,9 @@ HTML_TAG = re.compile(r"<[^>]+>")                 # <br />, <b>, </p>, ...
 URL = re.compile(r"https?://\S+|www\.\S+")        # http://..., https://..., www....
 TITLE_ARTIFACT = re.compile(r"([?!])\.(?=\s)")    # "life?. Arrived" -> "life? Arrived"
 WHITESPACE = re.compile(r"\s+")                   # many spaces/newlines -> one space
+# Amazon auto-generated titles ("Five Stars", "One Star") literally contain the rating
+# = label leakage. They are removed from the model inputs (the original `review` is kept).
+AUTO_STAR_TITLE = re.compile(r"(?i)^(one|two|three|four|five) stars?$")
 
 
 def clean_common(text: str) -> str:
@@ -52,6 +55,8 @@ def clean_for_tfidf(text: str) -> str:
     text = clean_common(text)
     text = text.lower()                              # "Great" and "great" -> one column
     text = text.replace("’", "'").replace("‘", "'")  # curly ’ -> straight ' ("don’t" = "don't")
+    # Keep negation as a real word. TF-IDF's tokenizer would split "don't" into "don" + "t"
+    # and drop the "t" -> the negation would be lost. "do not" keeps "not" as a feature,
     text = re.sub(r"\bwon't\b", "will not", text)
     text = re.sub(r"\bcan't\b", "can not", text)
     text = re.sub(r"n't\b", " not", text)            # don't -> do not, isn't -> is not
@@ -61,16 +66,26 @@ def clean_for_tfidf(text: str) -> str:
 
 def main() -> None:
     df = pd.read_csv(IN_FILE)
-    df["review"] = df["review"].fillna("")
+    df[["title", "text", "review"]] = df[["title", "text", "review"]].fillna("")
     print(f"Loaded {len(df):,} reviews")
 
-    df["text_transformer"] = df["review"].apply(clean_for_transformer)
-    df["text_tfidf"] = df["review"].apply(clean_for_tfidf)
+    # Remove auto-generated star titles from the model input (label leakage).
+    # Such reviews keep only their text; all other reviews keep "Title. Text".
+    auto_title = df["title"].str.strip().str.match(AUTO_STAR_TITLE)
+    model_input = df["review"].where(~auto_title, df["text"])
+    print(f"Auto-generated star titles removed: {auto_title.sum():,} ({auto_title.mean() * 100:.1f}%)")
 
-    # Did cleaning leave any review empty (e.g. a review that was only "<br />")?
+    df["text_transformer"] = model_input.apply(clean_for_transformer)
+    df["text_tfidf"] = model_input.apply(clean_for_tfidf)
+
+    # Did cleaning leave any review empty (e.g. only "<br />", or only a "Five Stars" title)?
     empty = (df["text_transformer"].str.len() == 0) | (df["text_tfidf"].str.len() == 0)
     print(f"Empty after cleaning: {empty.sum()} -> dropped")
     df = df[~empty].reset_index(drop=True)
+
+    # Safety check: no star phrase may survive in the model inputs
+    leftover = df["text_tfidf"].str.contains(r"\b(?:one|two|three|four|five) stars?\b", regex=True).sum()
+    print(f"Model inputs still containing 'N star(s)': {leftover:,}")
 
     # Before/after checks
     html_before = df["review"].str.contains("<br", regex=False).sum()
