@@ -1,0 +1,4 @@
+label,mean,median,min,max
+negative,35.1,25.0,2,556
+neutral,44.1,29.0,3,721
+positive,37.2,23.0,1,1247
