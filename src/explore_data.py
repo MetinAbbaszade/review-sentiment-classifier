@@ -5,14 +5,6 @@ Input : data/processed/reviews.csv
 Output: results/class_distribution.csv
         results/class_distribution.png
         results/length_by_class.csv
-
-
-PRACTICE VERSION
-----------------
-Every "TODO" is pandas code for YOU to write (WHAT = business logic, HINT = pandas concept).
-New concepts in this step: read_csv, groupby, .str.split, .str.contains, mean of True/False.
-The chart code (matplotlib) is already written for you.
-Run:  python src/explore_data.py
 """
 
 from pathlib import Path

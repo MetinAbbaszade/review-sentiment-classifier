@@ -132,6 +132,31 @@ The two models read text in different ways, so each gets its own cleaned version
 
 ## Train/test split
 
+Script: `src/make_split.py`. Output: `data/processed/split.csv` (`id, split`), committed to the repo.
+
+The split is created **once** and saved. Neither model splits the data itself: both load their data only through `load_split()` in `src/data_utils.py`, which joins `reviews_clean.csv` with `split.csv` on `id`. This guarantees that the baseline and the transformer are evaluated on exactly the same test reviews.
+
+| Split | Share | Used for |
+|---|---|---|
+| train | 70% | Training the baseline |
+| validation | 15% | Choosing baseline settings (the test set stays untouched) |
+| test | 15% | Final evaluation of **both** models, used once |
+
+- **Stratified** by label, so every split keeps the same class shares.
+- **Fixed seed (42):** re-running the script produces an identical file.
+- **Checks:** every review is in exactly one split, and none is missing.
+- **Fingerprint:** `split.csv` md5 = `1161105daee7d91717b83462e0fd4b0c`
+
+| Split | negative | neutral | positive | total | negative % | neutral % | positive % |
+|---|---|---|---|---|---|---|---|
+| train | 2,182 | 863 | 7,455 | 10,500 | 20.8 | 8.2 | 71.0 |
+| validation | 467 | 185 | 1,598 | 2,250 | 20.8 | 8.2 | 71.0 |
+| test | 467 | 185 | 1,598 | 2,250 | 20.8 | 8.2 | 71.0 |
+
+The test set has only 185 neutral reviews, so each one is worth about 0.5 percentage points of neutral recall. Small differences in neutral scores between models should be read with that in mind.
+
+The transformer is used pretrained (no training), so it is only run on the test split.
+
 ## Models
 
 ### Classical baseline
@@ -181,6 +206,9 @@ python src/explore_data.py
 
 # 5. Clean the text (one version per model)
 python src/preprocess.py
+
+# 6. Create the fixed train/validation/test split
+python src/make_split.py
 ```
 
 ## Project structure
@@ -189,15 +217,18 @@ python src/preprocess.py
 review-sentiment/
 ├── data/
 │   ├── raw/            # original Amazon file (git-ignored)
-│   └── processed/      # reviews.csv, reviews_clean.csv (and later split.csv)
+│   └── processed/      # reviews.csv, reviews_clean.csv, split.csv
 ├── src/
 │   ├── prepare_data.py # Step 1: load, label, deduplicate, sample
 │   ├── explore_data.py # Step 2: class distribution, lengths, text quality
-│   └── preprocess.py   # Step 3: model-specific text cleaning
+│   ├── preprocess.py   # Step 3: model-specific text cleaning
+│   ├── make_split.py   # Step 4: fixed, stratified train/validation/test split
+│   └── data_utils.py   # load_split(): the only way models load data
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
 │   ├── class_distribution.png
-│   └── length_by_class.csv
+│   ├── length_by_class.csv
+│   └── split_summary.csv
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md

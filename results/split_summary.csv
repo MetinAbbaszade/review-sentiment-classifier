@@ -1,0 +1,4 @@
+split,negative,neutral,positive,total,negative %,neutral %,positive %
+train,2182,863,7455,10500,20.8,8.2,71.0
+validation,467,185,1598,2250,20.8,8.2,71.0
+test,467,185,1598,2250,20.8,8.2,71.0

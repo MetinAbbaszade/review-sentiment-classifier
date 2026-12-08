@@ -69,7 +69,7 @@ def main() -> None:
     # we keep the natural class distribution so the imbalance is real.
     df = df.sample(n=min(SAMPLE_SIZE, len(df)), random_state=SEED).reset_index(drop=True)
 
-    # Stable id for every review: Step 4's split file will refer to these ids
+    # Stable id for every review
     df.insert(0, "id", [f"r{i:05d}" for i in range(len(df))])
     df = df[["id", "rating", "label", "title", "text", "review"]]
 
