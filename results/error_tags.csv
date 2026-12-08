@@ -1,0 +1,10 @@
+tag,n_reviews,baseline_error_%,transformer_error_%
+ALL reviews,2250,15.7,10.4
+negation,972,24.4,14.1
+contrast (but/however),617,30.5,19.0
+very short (<= 5 words),169,9.5,7.7
+long (> 100 words),147,21.8,15.6
+likely non-English,177,8.5,6.8
+true label = negative,467,19.3,7.7
+true label = neutral,185,65.9,53.0
+true label = positive,1598,8.8,6.3

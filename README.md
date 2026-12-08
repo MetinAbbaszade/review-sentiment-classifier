@@ -392,7 +392,103 @@ The validation split shows the same pattern (neutral recall 0.124 → 0.357, mac
 
 ## Error analysis
 
+Script: `src/error_analysis.py`. Outputs: `results/error_tags.csv` (error rates by review property) and `results/error_candidates.csv` (24 misclassified test reviews in 4 groups).
+
+### Error rate by review property (test set)
+
+Every test review was tagged with simple text properties (regex heuristics). A much higher error rate on a tag than on all reviews points to a systematic weakness rather than bad luck.
+
+| Review property | Reviews | Baseline error | Transformer error |
+|---|---|---|---|
+| **All reviews** | 2,250 | 15.7% | 10.4% |
+| Negation ("not", "never", "n't") | 972 | 24.4% | 14.1% |
+| **Contrast ("but", "however", …)** | 617 | **30.5%** | **19.0%** |
+| Very short (≤ 5 words) | 169 | 9.5% | 7.7% |
+| Long (> 100 words) | 147 | 21.8% | 15.6% |
+| Likely non-English | 177 | 8.5% | 6.8% |
+| True label = negative | 467 | 19.3% | 7.7% |
+| **True label = neutral** | 185 | **65.9%** | **53.0%** |
+| True label = positive | 1,598 | 8.8% | 6.3% |
+
+- **Contrast words roughly double the error rate for both models** (baseline 15.7% → 30.5%, transformer 10.4% → 19.0%). Reviews that praise and complain at the same time are hard for both.
+- **Negation hurts the baseline more** (+8.7 points vs. +3.7 for the transformer): context helps the transformer read "not good" correctly, while bag-of-words only partly copes through bigrams.
+- **Long reviews** are harder for both: more room for mixed points.
+- **Two hypotheses from the exploratory analysis were not confirmed.** Very short reviews have a *lower* error rate than average (they are mostly clear positives such as "Love it"). Reviews tagged as likely non-English also have a lower error rate. The tag is a rough heuristic, and the non-English reviews in this sample are mostly short and clearly positive.
+
+### Misclassified examples and hypotheses
+
+| # | Review (shortened) | Stars / true | Baseline | Transformer | Hypothesis |
+|---|---|---|---|---|---|
+| 1 | *"Best Buy of 2020. Packaging was beyond! Tools felt sturdy and made of quality"* | 3★ neutral | positive | positive (0.99) | **Label noise.** The text is entirely positive, but the customer gave 3 stars. Both models read the text correctly; the star rating, not the model, is "wrong". No text model can predict this. |
+| 2 | *"Broke. Broke after a few uses. Didn't even [last] the summer."* | 3★ neutral | negative | negative (0.96) | **Label noise in the other direction.** A clear complaint rated 3★. The customer may have been forgiving about the price. Again the text and the stars disagree. |
+| 3 | *"Destroys Confidence, Obviously Fake. … The wig itself is very soft and looks great but once I put it on there was no way I could actually wear it…"* | 1★ negative | positive (0.48) | negative (1.00) | **Mixed sentiment, bag-of-words.** The baseline counts strong positive words ("very soft", "looks great") and they outweigh the complaint. The transformer reads the structure: the praise is a concession before "but", and the overall message is negative. |
+| 4 | *"You need an adapter… while this product looks great there is no adapter… What is the point?"* | 2★ negative | positive (0.59) | negative (0.81) | **Negativity without negative words.** The complaint is expressed through a missing part and a rhetorical question ("What is the point?"), not through words like "bad". The only clearly sentiment-loaded phrase is "looks great", which misleads the baseline. |
+| 5 | *"Na. Very soft an easy to manage"* | 5★ positive | positive (0.97) | neutral (0.50) | **Domain vocabulary + very short text.** In beauty products, "soft" is strong praise (hair, brushes). The baseline learned this from our training data. The pretrained transformer was never adapted to this domain, and with only 6 words (plus the meaningless title "Na") it is unsure (3★, 0.50). |
+| 6 | *"Good for a cheap mascara. … This is not that. Leaves me looking like a raccoon within hours."* | 2★ negative | negative (0.70) | neutral (0.50) | **Misleading title + figurative language.** The title sounds positive, and the real complaint is a metaphor ("looking like a raccoon" = smudged mascara). The transformer averages a positive-sounding title and a negative-sounding body into "neutral". |
+| 7 | *"Does not work. I'm giving this 3 because it was packaged nicely but the powder … just falls off I wouldn't recommend"* | 3★ neutral | negative | negative (0.67) | **Stars rate something else.** The customer explicitly says the product does not work and the 3 stars are for the packaging. The text is about the product, the stars partly about packaging, so the models (correctly) read a negative review. |
+| 8 | *"Three Stars. unstable"* | 3★ neutral | positive (0.51) | negative (0.72) | **The leakage fix at work.** The auto-generated title "Three Stars" was removed from the model input, so the models only saw "unstable". That is genuinely too little to say "neutral". Before the fix, the title would have given the label away. |
+
+### Systematic weakness
+
+**Mixed and lukewarm reviews, which are mostly the neutral class, are the main systematic weakness of both models.**
+
+- Reviews with contrast words ("but", "however") have about **twice the average error rate** for both models.
+- Neutral is by far the worst class: **65.9%** (baseline) and **53.0%** (transformer) of true neutral reviews are misclassified.
+- The transformer's most common error is **true neutral → predicted negative** (66 of 185). In the examples, many 3★ reviews describe real problems ("chemical burn", "broke", "does not work"), so they read as negative.
+
+Two causes overlap:
+
+1. **The text is genuinely mixed** (examples 3, 4, 6): the model has to weigh praise against complaints. Context (the transformer) helps but does not solve it.
+2. **The star rating does not match the text** (examples 1, 2, 7): 3★ is often given for reasons not in the text (forgiving customers, price, packaging). Group A shows the transformer at 0.96–0.99 confidence on reviews whose text clearly contradicts the label. Part of the "neutral" error is **label noise**, which caps what any text model can reach on this class.
+
+**Transformer-specific weakness:** very short reviews built on **domain-specific vocabulary** ("soft", example 5). The baseline learns the domain from our training data, while the pretrained transformer does not. This is the main argument for fine-tuning it on in-domain data.
+
 ## Deployment verdict
+
+### The trade-off in numbers (test set)
+
+| | TF-IDF + LogReg | Transformer | Winner |
+|---|---|---|---|
+| Macro F1 | 0.678 | **0.763** | Transformer (+0.085) |
+| Negative recall (unhappy customers found) | 0.807 → misses ~90 of 467 | **0.923** → misses ~36 of 467 | Transformer |
+| Neutral F1 | 0.326 | **0.463** | Transformer, but both weak |
+| Opposite-pole errors (neg ↔ pos) | 92 | **32** | Transformer |
+| Speed, one message at a time | **0.19 ms** (CPU) | 11.9 ms (GPU) | Baseline (~60×) |
+| Speed, batch | **0.016 ms** (CPU) | 19.2 ms (GPU) | Baseline (~1,200×) |
+| Model size | **1.8 MB** | 638 MB | Baseline (~350×) |
+| Hardware | **any CPU** | GPU recommended | Baseline |
+| Explainability | **readable word weights** | black box | Baseline |
+| Adapts to our domain | **yes** (trained on our data) | no (pretrained only) | Baseline |
+
+### Use case 1: real-time customer-support triage (main use case)
+
+*Scenario:* an online beauty store routes incoming customer messages. Messages classified as **negative** go straight to a support agent's priority queue. The goal is to catch unhappy customers before they leave.
+
+**Recommendation: the transformer.**
+
+- **The metric that matters is negative recall**, because a missed unhappy customer is the expensive mistake. On the test set the transformer misses about 36 of 467 negative reviews; the baseline misses about 90, **2.5× as many**.
+- **Its speed is good enough.** 11.9 ms per message means about 80 messages per second on one Apple M4 GPU. A store receives far fewer support messages than that, and 12 ms is invisible to a human. The baseline's 0.19 ms is much faster, but the extra speed buys nothing here.
+- **Fewer embarrassing mistakes.** The transformer confuses negative and positive 32 times vs. 92 for the baseline, so a furious customer is rarely routed as happy.
+- **Cost:** it needs a server with ~1 GB of memory, ideally a GPU. One-at-a-time CPU latency was not measured and should be checked before deployment if no GPU is available.
+
+### Use case 2: offline weekly sentiment reporting
+
+*Scenario:* every week, all new reviews are classified to track the share of negative/neutral/positive reviews per product.
+
+**Recommendation: the transformer as well.** Speed does not matter overnight: 50,000 reviews take roughly 10–16 minutes on one M4 GPU. The higher quality in every class gives more trustworthy trends.
+
+### When the baseline is the better choice
+
+- **Very high volume or tight budget:** millions of texts per hour, or no GPU available. The baseline handles ~5,000 messages per second on a plain CPU at 1.8 MB.
+- **Explainability is required:** e.g. showing a support lead *why* a message was flagged ("refund", "not worth").
+- **As a fallback:** if the transformer service is down, the baseline keeps triage running at reduced quality.
+
+### Caveats for any deployment
+
+- **Do not automate decisions on "neutral".** Even the transformer is right on fewer than half of its neutral predictions (precision 0.455). Neutral should mean "look at it", not trigger an action.
+- **Part of the remaining error is label noise** (3★ reviews whose text is clearly positive or negative), so the real-world quality on clear-cut messages is likely better than the neutral numbers suggest.
+- **Domain gap:** the transformer was never adapted to beauty-product language (e.g. "soft" = praise). Fine-tuning it on in-domain reviews is the most promising next step to improve it further.
+- **Domain of the data:** both models were evaluated on product reviews. Support messages differ in style, so a small labelled sample of real support messages should be checked before going live.
 
 ## How to reproduce
 
@@ -431,6 +527,9 @@ python src/evaluate.py
 
 # 10. Check the effect of class weighting
 python src/imbalance_check.py
+
+# 11. Error analysis
+python src/error_analysis.py
 ```
 
 ## Project structure
@@ -449,7 +548,8 @@ review-sentiment/
 │   ├── train_baseline.py # Step 5: TF-IDF + Logistic Regression
 │   ├── run_transformer.py # Step 6: pretrained transformer predictions
 │   ├── evaluate.py     # Step 7: both models on the same test set
-│   └── imbalance_check.py # Step 8: baseline with vs. without class weighting
+│   ├── imbalance_check.py # Step 8: baseline with vs. without class weighting
+│   └── error_analysis.py # Step 9: error rates by property + examples
 ├── models/             # trained models (git-ignored)
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
@@ -467,7 +567,9 @@ review-sentiment/
 │   ├── comparison.csv
 │   ├── confusion_matrices.png
 │   ├── test_predictions_both.csv
-│   └── imbalance_comparison.csv
+│   ├── imbalance_comparison.csv
+│   ├── error_tags.csv
+│   └── error_candidates.csv
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md
