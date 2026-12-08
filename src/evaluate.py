@@ -8,7 +8,7 @@ Input : models/baseline.joblib
 Output: results/metrics_per_class.csv      precision / recall / F1 per class, per model
         results/comparison.csv             headline table: quality + cost
         results/confusion_matrices.png     where each model makes its mistakes
-        results/test_predictions_both.csv  every test review with both predictions (input for Step 9)
+        results/test_predictions_both.csv  every test review with both predictions
 
 Anti-cheat: the script checks that the transformer's predictions cover EXACTLY the same
 test ids as the split file before computing any score.
@@ -133,7 +133,7 @@ def main() -> None:
     fig.tight_layout()
     fig.savefig(RESULTS / "confusion_matrices.png", dpi=150)
 
-    # ─── Agreement + file for error analysis (Step 9) ──────────────────
+    # ─── Agreement + file for error analysis ──────────────────
     both_right = ((test["baseline_pred"] == test["label"]) & (test["transformer_pred"] == test["label"])).sum()
     only_tr = ((test["baseline_pred"] != test["label"]) & (test["transformer_pred"] == test["label"])).sum()
     only_bl = ((test["baseline_pred"] == test["label"]) & (test["transformer_pred"] != test["label"])).sum()

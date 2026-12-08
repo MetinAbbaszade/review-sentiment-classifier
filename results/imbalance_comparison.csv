@@ -1,0 +1,5 @@
+split,class_weight,macro_f1,accuracy,recall_negative,recall_neutral,recall_positive,precision_negative,precision_neutral,precision_positive,f1_negative,f1_neutral,f1_positive,n_predicted_negative,n_predicted_neutral,n_predicted_positive
+validation,balanced,0.673,0.837,0.777,0.357,0.911,0.755,0.308,0.936,0.766,0.331,0.923,481,214,1555
+test,balanced,0.678,0.843,0.807,0.341,0.912,0.762,0.312,0.938,0.784,0.326,0.925,495,202,1553
+validation,none,0.634,0.858,0.764,0.124,0.97,0.823,0.365,0.884,0.792,0.185,0.925,434,63,1753
+test,none,0.636,0.859,0.762,0.13,0.972,0.798,0.444,0.887,0.78,0.201,0.928,446,54,1750

@@ -368,6 +368,28 @@ Consequences:
 
 **Mitigation:** the baseline uses `class_weight="balanced"` (weight = total ÷ (3 × class count): positive ≈ 0.47, negative ≈ 1.60, neutral ≈ 4.06), so a missed neutral costs about 8.6× more than a missed positive during training.
 
+**Does it help?** Script: `src/imbalance_check.py`. The same baseline (same data, same TF-IDF settings, same C = 3.0) is trained twice, with and without class weighting. Only that one setting differs. Output: `results/imbalance_comparison.csv`.
+
+| Test set | No weighting | `balanced` | Change |
+|---|---|---|---|
+| **Neutral recall** | 0.130 | **0.341** | **+0.211** |
+| Neutral precision | 0.444 | 0.312 | −0.132 |
+| **Neutral F1** | 0.201 | **0.326** | **+0.125** |
+| Negative recall | 0.762 | 0.807 | +0.045 |
+| Positive recall | 0.972 | 0.912 | −0.060 |
+| **Macro F1** | 0.636 | **0.678** | **+0.042** |
+| Accuracy | **85.9%** | 84.3% | −1.6 |
+| Times "neutral" was predicted (true: 185) | 54 | 202 | +148 |
+
+The validation split shows the same pattern (neutral recall 0.124 → 0.357, macro F1 0.634 → 0.673).
+
+- **Without weighting, the model mostly ignores neutral.** It predicts neutral only 54 times for 185 true neutral reviews, finding 13% of them. Guessing "positive" is usually safe, so the model learns to do that.
+- **With weighting, it predicts neutral about as often as neutral really occurs** (202 vs. 185), and finds 2.6× more neutral reviews.
+- **The trade-off:** more neutral guesses also means more false alarms (neutral precision −0.13) and some positives being called neutral (positive recall −0.06).
+- **Accuracy goes down while macro F1 goes up.** Accuracy rewards the majority class, so judged by accuracy alone the unweighted model would look better, while being far worse for the minority class.
+
+**Transformer:** it is used pretrained, without training, so class weighting does not apply. The reasoned decision for it is the star mapping: `argmax` was chosen on validation partly because it gives neutral (one star) a fairer chance than `summed` (where negative and positive each add up two stars).
+
 ## Error analysis
 
 ## Deployment verdict
@@ -406,6 +428,9 @@ python src/run_transformer.py
 
 # 9. Evaluate both models on the test set
 python src/evaluate.py
+
+# 10. Check the effect of class weighting
+python src/imbalance_check.py
 ```
 
 ## Project structure
@@ -423,7 +448,8 @@ review-sentiment/
 │   ├── data_utils.py   # load_split(): the only way models load data
 │   ├── train_baseline.py # Step 5: TF-IDF + Logistic Regression
 │   ├── run_transformer.py # Step 6: pretrained transformer predictions
-│   └── evaluate.py     # Step 7: both models on the same test set
+│   ├── evaluate.py     # Step 7: both models on the same test set
+│   └── imbalance_check.py # Step 8: baseline with vs. without class weighting
 ├── models/             # trained models (git-ignored)
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
@@ -440,7 +466,8 @@ review-sentiment/
 │   ├── metrics_per_class.csv
 │   ├── comparison.csv
 │   ├── confusion_matrices.png
-│   └── test_predictions_both.csv
+│   ├── test_predictions_both.csv
+│   └── imbalance_comparison.csv
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md

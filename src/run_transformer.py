@@ -154,12 +154,12 @@ def main() -> None:
     print(f"Exact star match (1-5): {exact_star * 100:.1f}%")
     val_out.to_csv(RESULTS / "transformer_predictions_validation.csv", index=False)
 
-    # ─── Test: predict and SAVE only - evaluated in Step 7 ─────────────
+    # ─── Test: predict and SAVE only ─────────────
     test_probs = predict_star_probs(test["text_transformer"].tolist(), tokenizer, model, device)
     test_out = pd.concat([test[["id", "label", "rating"]], star_probs_to_classes(test_probs)], axis=1)
     test_out["pred"] = test_out[best_method]
     test_out.to_csv(RESULTS / "transformer_predictions_test.csv", index=False)
-    print(f"\nTest predictions saved -> results/transformer_predictions_test.csv (evaluated in Step 7)")
+    print(f"\nTest predictions saved -> results/transformer_predictions_test.csv")
 
     # ─── Speed for ONE review at a time (real-time use case) ───────────
     sample = val["text_transformer"].head(100).tolist()
