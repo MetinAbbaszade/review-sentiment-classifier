@@ -231,6 +231,56 @@ Accuracy 83.7% (lazy baseline: 71.0%). Neutral is clearly the weakest class.
 
 ### Transformer
 
+Script: `src/run_transformer.py`.
+
+| | |
+|---|---|
+| **Model** | [`nlptown/bert-base-multilingual-uncased-sentiment`](https://huggingface.co/nlptown/bert-base-multilingual-uncased-sentiment) |
+| **Fine-tuned?** | **No.** Used pretrained, as-is. It never sees our training data. |
+| **What it was trained on** | Product reviews in six languages (English, Dutch, German, French, Spanish, Italian) |
+| **Output** | 1–5 stars |
+| **Input** | `text_transformer` (lightly cleaned natural text), truncated at 512 tokens |
+| **Hardware** | Apple M4 GPU (MPS) |
+
+**Why this model:** it was trained on product reviews, the same kind of text as our data. Models that output negative/neutral/positive directly exist (e.g. tweet-trained models), but the type of training text matters more than the output format, and converting stars to classes uses the same rule as our labels.
+
+**Mapping stars to classes.** Class probabilities are P(negative) = P(1★) + P(2★), P(neutral) = P(3★), P(positive) = P(4★) + P(5★). Two rules were compared on the **validation** split, and the winner was applied unchanged to the test split:
+
+| Mapping | How | macro F1 | F1 negative | F1 neutral | F1 positive |
+|---|---|---|---|---|---|
+| **argmax** ✅ | Most likely single star → its class | **0.749** | 0.843 | **0.457** | 0.948 |
+| summed | Largest summed class probability | 0.742 | 0.834 | 0.442 | 0.951 |
+
+`argmax` gives neutral a better chance: neutral has only one star (3★), while negative and positive each sum two stars under `summed`.
+
+**Validation report (argmax mapping):**
+
+| Class | Precision | Recall | F1 | Support |
+|---|---|---|---|---|
+| negative | 0.795 | 0.897 | 0.843 | 467 |
+| neutral | 0.422 | 0.497 | 0.457 | 185 |
+| positive | 0.977 | 0.921 | 0.948 | 1,598 |
+| **macro avg** | 0.731 | 0.772 | **0.749** | 2,250 |
+
+Accuracy 88.1%. **Exact star match** (predicted 1–5 star = real star): **69.5%**, close to the 67% the model card reports for English, so the model behaves as expected on this data.
+
+**Truncation:** 6 test reviews (0.3%) are longer than 512 tokens and are cut off. The median review is 34 tokens, so truncation has a negligible effect.
+
+**Cost:**
+
+| Metric | Value |
+|---|---|
+| Parameters | 167 M |
+| Model size | ~638 MB (float32) |
+| Load time | 2.7 s |
+| Speed, batches of 32 | 19.2 ms per review (MPS) |
+| Speed, one review at a time | 11.9 ms per review (MPS) |
+| Training time | none (pretrained) |
+
+Batching was *slower* per review than one-at-a-time here. Every review in a batch is padded to the longest review in that batch, so a single long review makes the GPU compute a lot of padding for all 32. The one-at-a-time timing also used only the first 100 validation reviews. Sorting reviews by length before batching would reduce the wasted padding.
+
+Test predictions are saved to `results/transformer_predictions_test.csv` and evaluated together with the baseline in the Results section.
+
 ## Results
 
 ## Class imbalance
@@ -282,6 +332,9 @@ python src/make_split.py
 
 # 7. Train the TF-IDF baseline
 python src/train_baseline.py
+
+# 8. Run the pretrained transformer (downloads the model once, ~670 MB)
+python src/run_transformer.py
 ```
 
 ## Project structure
@@ -297,7 +350,8 @@ review-sentiment/
 │   ├── preprocess.py   # Step 3: model-specific text cleaning
 │   ├── make_split.py   # Step 4: fixed, stratified train/validation/test split
 │   ├── data_utils.py   # load_split(): the only way models load data
-│   └── train_baseline.py # Step 5: TF-IDF + Logistic Regression
+│   ├── train_baseline.py # Step 5: TF-IDF + Logistic Regression
+│   └── run_transformer.py # Step 6: pretrained transformer predictions
 ├── models/             # trained models (git-ignored)
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
@@ -306,7 +360,11 @@ review-sentiment/
 │   ├── split_summary.csv
 │   ├── baseline_tuning.csv
 │   ├── baseline_top_features.csv
-│   └── baseline_info.json
+│   ├── baseline_info.json
+│   ├── transformer_mapping.csv
+│   ├── transformer_predictions_validation.csv
+│   ├── transformer_predictions_test.csv
+│   └── transformer_info.json
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md

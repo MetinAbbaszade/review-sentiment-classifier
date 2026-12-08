@@ -1,0 +1,14 @@
+{
+  "model": "nlptown/bert-base-multilingual-uncased-sentiment",
+  "fine_tuned": false,
+  "mapping": "argmax",
+  "device": "mps",
+  "max_length": 512,
+  "test_truncated_reviews": 6,
+  "parameters_millions": 167.4,
+  "model_size_mb": 638.4,
+  "load_seconds": 2.67,
+  "ms_per_review_batch": 19.168,
+  "ms_per_review_single": 11.943,
+  "batch_size": 32
+}
