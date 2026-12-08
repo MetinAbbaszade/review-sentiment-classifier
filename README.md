@@ -95,6 +95,41 @@ These observations are hypotheses to check in the error analysis.
 
 ## Preprocessing
 
+Script: `src/preprocess.py`. Output: `data/processed/reviews_clean.csv` with columns
+`id, rating, label, review, text_tfidf, text_transformer`.
+
+The two models read text in different ways, so each gets its own cleaned version. The original `review` is kept unchanged for error analysis.
+
+| Step | TF-IDF | Transformer | Why |
+|---|---|---|---|
+| Decode HTML entities (`&amp;` → `&`) | ✅ | ✅ | Web text encodes symbols |
+| Remove HTML tags (`<br />`) | ✅ | ✅ | Present in 7% of reviews, carries no sentiment. Replaced with a space so words don't merge. |
+| Remove URLs | ✅ | ✅ | No sentiment |
+| Fix the title artifact (`life?. Arrived` → `life? Arrived`) | ✅ | ✅ | Side effect of combining title and text |
+| Collapse whitespace | ✅ | ✅ | Tidy |
+| Lowercase | ✅ | ❌ | For TF-IDF, "Great" and "great" should be one feature. The transformer uses case. |
+| Curly → straight apostrophe (`couldn’t` → `couldn't`) | ✅ | ❌ | One spelling per word for TF-IDF |
+| Expand negations (`doesn't` → `does not`) | ✅ | ❌ | scikit-learn's tokenizer splits `doesn't` into `doesn` + `t` and drops the `t`, so the negation would be lost. Keeping `not` as a word lets bigrams like "not good" be learned. |
+
+**Deliberately not done:**
+
+- **Stop-word removal:** standard lists contain "not", "no" and "never", which would remove the most important negation signal.
+- **Punctuation removal for the transformer:** "!" and "?" carry sentiment.
+- **Stemming/lemmatisation:** little gain once bigrams are used, so the pipeline stays simpler.
+
+**Results:**
+
+| Check | Result |
+|---|---|
+| Reviews with HTML | 1,046 → 0 |
+| Reviews with an "n't" negation expanded for TF-IDF | 3,340 (22%) |
+| Reviews empty after cleaning | 0 (all 15,000 kept) |
+
+**Observations:**
+
+- **Typos** are common (e.g. "wierd", "appllied"). For TF-IDF each misspelling is a separate, rare word. The transformer splits unknown words into sub-word pieces, so it is expected to cope better.
+- **Some reviews are not in English** (e.g. a Spanish review: "Muy buen producto…"). They are kept, since they are part of real data. The transformer is multilingual, while the TF-IDF vocabulary is learned mostly from English, so this is a possible source of baseline errors.
+
 ## Train/test split
 
 ## Models
@@ -143,6 +178,9 @@ python src/prepare_data.py
 
 # 4. Explore the data (charts and tables go to results/)
 python src/explore_data.py
+
+# 5. Clean the text (one version per model)
+python src/preprocess.py
 ```
 
 ## Project structure
@@ -151,10 +189,11 @@ python src/explore_data.py
 review-sentiment/
 ├── data/
 │   ├── raw/            # original Amazon file (git-ignored)
-│   └── processed/      # reviews.csv (and later split.csv)
+│   └── processed/      # reviews.csv, reviews_clean.csv (and later split.csv)
 ├── src/
 │   ├── prepare_data.py # Step 1: load, label, deduplicate, sample
-│   └── explore_data.py # Step 2: class distribution, lengths, text quality
+│   ├── explore_data.py # Step 2: class distribution, lengths, text quality
+│   └── preprocess.py   # Step 3: model-specific text cleaning
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
 │   ├── class_distribution.png
