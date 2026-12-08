@@ -283,6 +283,74 @@ Test predictions are saved to `results/transformer_predictions_test.csv` and eva
 
 ## Results
 
+Script: `src/evaluate.py`. Both models are evaluated **once**, on the **same 2,250 test reviews**. The script checks that the transformer's saved predictions cover exactly the test ids from `split.csv` before computing any score. A "lazy" model that always predicts the majority class is included as a reference.
+
+### Headline comparison (test set)
+
+| Model | macro F1 | F1 negative | F1 neutral | F1 positive | Accuracy |
+|---|---|---|---|---|---|
+| Lazy (always positive) | 0.277 | 0.000 | 0.000 | 0.831 | 71.0% |
+| TF-IDF + LogReg | 0.678 | 0.784 | 0.326 | 0.925 | 84.3% |
+| **Transformer (nlptown)** | **0.763** | **0.871** | **0.463** | **0.956** | **89.6%** |
+
+The lazy model reaches 71% accuracy while being useless (macro F1 0.277), which is why models are compared on per-class F1 and macro F1, not accuracy.
+
+### Per-class metrics (test set)
+
+| Model | Class | Precision | Recall | F1 | Support |
+|---|---|---|---|---|---|
+| TF-IDF + LogReg | negative | 0.762 | 0.807 | 0.784 | 467 |
+| | neutral | 0.312 | 0.341 | 0.326 | 185 |
+| | positive | 0.938 | 0.912 | 0.925 | 1,598 |
+| Transformer | negative | 0.824 | 0.923 | 0.871 | 467 |
+| | neutral | 0.455 | 0.470 | 0.463 | 185 |
+| | positive | 0.975 | 0.937 | 0.956 | 1,598 |
+
+### Cost
+
+| Model | Speed, batch (ms/review) | Speed, one at a time (ms/review) | Model size | Training time | Device |
+|---|---|---|---|---|---|
+| TF-IDF + LogReg | 0.016 | 0.19 | 1.8 MB | 0.7 s | CPU |
+| Transformer | 19.2 | 11.9 | 638 MB | none (pretrained) | Apple M4 GPU |
+
+The transformer is ~350× larger and ~60× (one at a time) to ~1,200× (batch) slower, even on a GPU.
+
+### Confusion matrices (test set)
+
+![Confusion matrices](results/confusion_matrices.png)
+
+Rows = true class, columns = predicted class.
+
+| TF-IDF + LogReg | pred negative | pred neutral | pred positive |
+|---|---|---|---|
+| **true negative** | 377 | 54 | 36 |
+| **true neutral** | 62 | 63 | 60 |
+| **true positive** | 56 | 85 | 1,457 |
+
+| Transformer | pred negative | pred neutral | pred positive |
+|---|---|---|---|
+| **true negative** | 431 | 30 | 6 |
+| **true neutral** | 66 | 87 | 32 |
+| **true positive** | 26 | 74 | 1,498 |
+
+### Agreement between the models
+
+| | Reviews |
+|---|---|
+| Both right | 1,813 |
+| Only transformer right | 203 |
+| Only baseline right | 84 |
+| Both wrong | 150 |
+
+### Findings
+
+- **Test results confirm validation.** Baseline macro F1 0.673 (validation) → 0.678 (test); transformer 0.749 → 0.763. Settings chosen on validation did not overfit it.
+- **The transformer is better in every class**, +0.085 macro F1 overall. The biggest gain is on **neutral (+0.137)**, the class that needs context ("good, *but*…"). That is about 24 more neutral reviews found out of 185, a gap well above the noise of the small neutral set.
+- **The transformer almost never confuses the two opposite poles.** True negative → predicted positive drops from 36 (baseline) to 6. True positive → predicted negative drops from 56 to 26. Negation and context, which a bag of words cannot see, are the likely reason.
+- **Neutral is still the weakest class for both models.** The baseline spreads true neutrals almost evenly over all three classes (62 / 63 / 60). The transformer's most common error is **true neutral → predicted negative (66 of 185, 36%)**, matching the observation in the exploratory analysis that many 3★ reviews read like complaints.
+- **Even the best model is wrong on more than half of its neutral predictions** (precision 0.455), partly because star ratings and text often disagree for 3★ reviews.
+- **150 reviews fool both models.** These are candidates for label noise or genuinely ambiguous text, and are examined in the error analysis.
+
 ## Class imbalance
 
 **Measured** on the 15,000-review sample:
@@ -335,6 +403,9 @@ python src/train_baseline.py
 
 # 8. Run the pretrained transformer (downloads the model once, ~670 MB)
 python src/run_transformer.py
+
+# 9. Evaluate both models on the test set
+python src/evaluate.py
 ```
 
 ## Project structure
@@ -351,7 +422,8 @@ review-sentiment/
 │   ├── make_split.py   # Step 4: fixed, stratified train/validation/test split
 │   ├── data_utils.py   # load_split(): the only way models load data
 │   ├── train_baseline.py # Step 5: TF-IDF + Logistic Regression
-│   └── run_transformer.py # Step 6: pretrained transformer predictions
+│   ├── run_transformer.py # Step 6: pretrained transformer predictions
+│   └── evaluate.py     # Step 7: both models on the same test set
 ├── models/             # trained models (git-ignored)
 ├── results/            # charts, tables, metrics, error analysis
 │   ├── class_distribution.csv
@@ -364,7 +436,11 @@ review-sentiment/
 │   ├── transformer_mapping.csv
 │   ├── transformer_predictions_validation.csv
 │   ├── transformer_predictions_test.csv
-│   └── transformer_info.json
+│   ├── transformer_info.json
+│   ├── metrics_per_class.csv
+│   ├── comparison.csv
+│   ├── confusion_matrices.png
+│   └── test_predictions_both.csv
 ├── requirements.txt
 ├── requirements-lock.txt
 └── README.md

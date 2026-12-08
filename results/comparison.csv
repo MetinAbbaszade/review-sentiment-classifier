@@ -1,0 +1,4 @@
+model,macro_f1,f1_negative,f1_neutral,f1_positive,accuracy,ms_per_review_batch,ms_per_review_single,model_size_mb,train_seconds,device
+lazy (always positive),0.277,0.0,0.0,0.831,0.71,,,,,
+TF-IDF + LogReg,0.678,0.784,0.326,0.925,0.843,0.0162,0.186,1.82,0.7,CPU
+Transformer (nlptown),0.763,0.871,0.463,0.956,0.896,19.168,11.943,638.4,0.0,mps

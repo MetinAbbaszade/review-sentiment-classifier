@@ -1,0 +1,10 @@
+model,class,precision,recall,f1,support
+lazy (always positive),negative,0.0,0.0,0.0,467
+lazy (always positive),neutral,0.0,0.0,0.0,185
+lazy (always positive),positive,0.71,1.0,0.831,1598
+TF-IDF + LogReg,negative,0.762,0.807,0.784,467
+TF-IDF + LogReg,neutral,0.312,0.341,0.326,185
+TF-IDF + LogReg,positive,0.938,0.912,0.925,1598
+Transformer (nlptown),negative,0.824,0.923,0.871,467
+Transformer (nlptown),neutral,0.455,0.47,0.463,185
+Transformer (nlptown),positive,0.975,0.937,0.956,1598
